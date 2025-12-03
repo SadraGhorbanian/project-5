@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>دایناسور دماوند - بدون لگ و پرش</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Vazirmatn:wght@900&display=swap');
+  body{margin:0;background:#000;overflow:hidden;height:100vh;font-family:'Vazirmatn',sans-serif;color:#0ff}
+  canvas{display:block;background:linear-gradient(#0c1a38,#000)}
+  .ui{position:fixed;top:20px;left:50%;transform:translateX(-50%);z-index:10;text-align:center}
+  h1{font-size:4rem;background:linear-gradient(90deg,#0f0,#0ff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;text-shadow:0 0 40px #0ff}
+  #score{font-size:2.5rem;text-shadow:0 0 20px #0ff}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,0.95);display:none;align-items:center;justify-content:center;flex-direction:column;z-index:999;backdrop-filter:blur(20px)}
+  .overlay.active{display:flex}
+  button{padding:25px 90px;font-size:3rem;border:none;border-radius:60px;background:linear-gradient(45deg,#f0f,#0ff);color:#000;cursor:pointer;box-shadow:0 0 80px #f0f;font-weight:900}
+</style>
+</head>
+<body>
+
+<div class="ui">
+  <h1>دایناسور دماوند</h1>
+  <div id="score">امتیاز: ۰</div>
+</div>
+
+<canvas id="c"></canvas>
+
+<div class="overlay" id="gameover">
+  <h2 style="font-size:7rem;color:#f06;text-shadow:0 0 60px #f00">باختی داداش!</h2>
+  <p style="font-size:3rem" id="final">امتیاز نهایی: ۰</p>
+  <button onclick="restart()">بازی دوباره</button>
+</div>
+
+<audio id="jump" src="https://assets.mixkit.co/sfx/preview/mixkit-arcade-game-jump-coin-216.mp3"></audio>
+<audio id="point" src="https://assets.mixkit.co/sfx/preview/mixkit-unlock-game-notification-253.mp3"></audio>
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+canvas.width = innerWidth;
+canvas.height = innerHeight;
+
+let score = 0, speed = 7, gameOver = false, frame = 0;
+const dino = {x:150, y:canvas.height-200, w:100, h:120, dy:0, grounded:true, anim:0};
+let obstacles = [], particles = [], groundOffset = 0;
+
+function drawBackground() {
+  // آسمان
+  const grad = ctx.createLinearGradient(0,0,0,canvas.height);
+  grad.addColorStop(0, '#0c1a38');
+  grad.addColorStop(1, '#000');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+
+  // کوه دماوند
+  ctx.fillStyle = '#1e3a5f';
+  ctx.beginPath();
+  ctx.moveTo(0, canvas.height);
+  ctx.lineTo(canvas.width*0.4, canvas.height-400);
+  ctx.lineTo(canvas.width*0.6, canvas.height-500);
+  ctx.lineTo(canvas.width, canvas.height-300);
+  ctx.lineTo(canvas.width, canvas.height);
+  ctx.closePath();
+  ctx.fill();
+
+  // برف
+  ctx.fillStyle = '#e0f8ff';
+  ctx.beginPath();
+  ctx.moveTo(canvas.width*0.48, canvas.height-470);
+  ctx.lineTo(canvas.width*0.52, canvas.height-510);
+  ctx.lineTo(canvas.width*0.56, canvas.height-470);
+  ctx.fill();
+}
+
+function drawDino() {
+  dino.anim++;
+  ctx.fillStyle = '#00ff88';
+  ctx.fillRect(dino.x, dino.y, dino.w, dino.h);
+  ctx.fillRect(dino.x+75, dino.y-25, 55, 55); // سر
+  ctx.fillStyle = '#000';
+  ctx.fillRect(dino.x+100, dino.y+5, 18, 18); // چشم
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(dino.x+104, dino.y+9, 10, 10);
+  if(dino.anim % 120 < 6) ctx.fillStyle = '#000', ctx.fillRect(dino.x+104, dino.y+9, 10, 10); // چشمک
+  // دم
+  ctx.fillStyle = '#00ff88';
+  ctx.fillRect(dino.x-50, dino.y+50, 70 + Math.sin(dino.anim*0.2)*10, 35);
+}
+
+function drawGround() {
+  groundOffset = (groundOffset - speed) % 60;
+  ctx.strokeStyle = '#0ff';
+  ctx.lineWidth = 5;
+  for(let i = -2; i < 20; i++) {
+    ctx.beginPath();
+    ctx.moveTo(groundOffset + i*60, canvas.height-80);
+    ctx.lineTo(groundOffset + i*60 + 30, canvas.height-80);
+    ctx.stroke();
+  }
+}
+
+function jump() {
+  if(dino.grounded && !gameOver) {
+    dino.dy = -23;
+    dino.grounded = false;
+    document.getElementById('jump').currentTime=0;
+    document.getElementById('jump').play();
+    for(let i=0;i<25;i++){
+      particles.push({x:dino.x+50,y:dino.y+dino.h,vx:(Math.random()-0.5)*12,vy:Math.random()*-18,color:'#0ff',life:30});
+    }
+  }
+}
+
+function restart() {
+  obstacles=[]; particles=[]; score=0; speed=7; frame=0;
+  dino.y = canvas.height-200; dino.dy=0; dino.grounded=true;
+  gameOver=false;
+  document.getElementById('gameover').classList.remove('active');
+  loop();
+}
+
+function loop() {
+  if(gameOver) {
+    document.getElementById('final').innerText = 'امتیاز نهایی: ' + Math.floor(score/5);
+    document.getElementById('gameover').classList.add('active');
+    return;
+  }
+
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  drawBackground();
+  drawGround();
+  drawDino();
+
+  // فیزیک
+  dino.dy += 0.9;
+  dino.y += dino.dy;
+  if(dino.y > canvas.height-200) {
+    dino.y = canvas.height-200;
+    dino.dy = 0;
+    dino.grounded = true;
+  }
+
+  // موانع
+  if(frame % 85 === 0) {
+    if(Math.random()<0.7) obstacles.push({type:'cactus', x:canvas.width});
+    else obstacles.push({type:'bird', x:canvas.width, y:canvas.height-380+Math.random()*120});
+  }
+
+  obstacles.forEach((o,i)=> {
+    o.x -= speed;
+    if(o.type==='cactus'){
+      ctx.fillStyle = '#00ff41';
+      ctx.fillRect(o.x, canvas.height-170, 50, 100);
+      ctx.fillRect(o.x-25, canvas.height-120, 100, 50);
+    } else {
+      ctx.fillStyle = '#ff0088';
+      ctx.fillRect(o.x, o.y, 100, 50);
+      ctx.fillRect(o.x+30, o.y-35, 40, 40);
+      ctx.fillRect(o.x+60, o.y-35, 40, 40);
+    }
+    // برخورد
+    if(o.x < dino.x+90 && o.x+100 > dino.x){
+      if((o.type==='cactus' && dino.y+dino.h > canvas.height-170) || (o.type==='bird' && dino.y < o.y+50)){
+        gameOver = true;
+      }
+    }
+    if(o.x < -150) obstacles.splice(i,1);
+  });
+
+  // ذرات
+  particles.forEach((p,i)=>{
+    p.x += p.vx; p.y += p.vy; p.vy += 0.7; p.life--;
+    ctx.fillStyle = p.color;
+    ctx.globalAlpha = p.life/30;
+    ctx.fillRect(p.x, p.y, 10, 10);
+    if(p.life<=0) particles.splice(i,1);
+  });
+  ctx.globalAlpha = 1;
+
+  score++;
+  if(score % 50 === 0) document.getElementById('point').play();
+  document.getElementById('score').innerText = 'امتیاز: ' + Math.floor(score/5);
+  speed = 7 + score/1200;
+  frame++;
+  requestAnimationFrame(loop);
+}
+
+document.addEventListener('keydown', e=> {if(e.key===' ') {e.preventDefault(); jump();}});
+canvas.addEventListener('click', jump);
+window.addEventListener('resize', ()=> {canvas.width=innerWidth; canvas.height=innerHeight;});
+
+loop();
+</script>
+</body>
+</html>
